@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Online Snakes & Ladders (Dynamic Board)</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --p1: #3b82f6;
+      --p2: #f59e0b;
+      --ladder: #10b981;
+      --snake: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    h1 { margin: 8px 0 4px; font-size: 1.5rem; }
+    .subtitle { color: #94a3b8; font-size: 0.9rem; margin-bottom: 16px; }
+    
+    .panel {
+      background: var(--card);
+      padding: 16px;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 480px;
+      margin-bottom: 16px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+      text-align: center;
+    }
+    .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+    input {
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #fff;
+      width: 180px;
+      font-size: 0.95rem;
+    }
+    button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+      background: #2563eb;
+      color: white;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+    button:hover { opacity: 0.9; }
+    button:active { transform: scale(0.96); }
+    button:disabled { background: #475569; cursor: not-allowed; }
+    .btn-green { background: #059669; }
+
+    #gameArea { display: none; width: 100%; max-width: 480px; }
+    
+    .board-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #0f172a;
+      border: 3px solid #334155;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      grid-template-rows: repeat(10, 1fr);
+      width: 100%;
+      height: 100%;
+    }
+    .cell {
+      border: 1px solid rgba(255,255,255,0.08);
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding: 2px 3px;
+      font-size: clamp(8px, 2.2vw, 11px);
+      color: #cbd5e1;
+      user-select: none;
+    }
+    .cell.even { background: #1e293b; }
+    .cell.odd { background: #273549; }
+    .cell.snake-head { background: rgba(239, 68, 68, 0.25); }
+    .cell.ladder-base { background: rgba(16, 185, 129, 0.25); }
+    .marker {
+      position: absolute;
+      bottom: 2px;
+      right: 2px;
+      font-size: clamp(7px, 2vw, 10px);
+      font-weight: bold;
+    }
+    .marker.snake { color: #f87171; }
+    .marker.ladder { color: #34d399; }
+
+    svg.overlay {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
+
+    .token {
+      position: absolute;
+      width: 6.5%;
+      height: 6.5%;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+      transition: all 0.35s ease;
+      transform: translate(-50%, -50%);
+      z-index: 10;
+    }
+    #tokenP1 { background: var(--p1); }
+    #tokenP2 { background: var(--p2); }
+
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      background: var(--card);
+      padding: 12px 16px;
+      border-radius: 12px;
+      gap: 8px;
+    }
+    .dice-box {
+      width: 52px;
+      height: 52px;
+      background: #f8fafc;
+      color: #0f172a;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.8rem;
+      font-weight: bold;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      flex-shrink: 0;
+    }
+    .rolling { animation: shake 0.3s infinite; }
+    @keyframes shake {
+      0% { transform: rotate(0deg); }
+      25% { transform: rotate(15deg); }
+      50% { transform: rotate(-15deg); }
+      75% { transform: rotate(10deg); }
+      100% { transform: rotate(0deg); }
+    }
+    .status { font-weight: bold; font-size: 0.95rem; margin-bottom: 6px; }
+    .legend { font-size: 0.85rem; color: #cbd5e1; margin-top: 8px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+    #log {
+      font-size: 0.85rem;
+      color: #94a3b8;
+      margin-top: 8px;
+      min-height: 20px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🐍 Snakes & Ladders 🪜</h1>
+  <div class="subtitle">Every New Game = Brand New Random Board!</div>
+
+  <!-- Lobby Panel -->
+  <div class="panel" id="lobby">
+    <div id="connStatus">Server එකට සම්බන්ධ වෙමින්...</div>
+    <div class="row" style="margin-top: 12px;">
+      <button id="createBtn" class="btn-green" disabled>Create Room (Host)</button>
+    </div>
+    <div id="roomInfo" style="margin-top: 10px; display:none;">
+      Room ID: <strong id="myRoomId" style="color:#38bdf8; user-select:all;"></strong>
+      <br><small style="color:#94a3b8;">මේ ID එක යාලුවට යවලා Join වෙන්න කියන්න</small>
+    </div>
+    <hr style="border-color:#334155; margin: 14px 0;">
+    <div class="row">
+      <input type="text" id="joinInput" placeholder="Room ID එක මෙතන දාන්න" />
+      <button id="joinBtn" disabled>Join Room</button>
+    </div>
+  </div>
+
+  <!-- Game Panel -->
+  <div id="gameArea">
+    <div class="panel" style="padding: 10px; margin-bottom: 10px;">
+      <div class="status" id="turnText">Game Starting...</div>
+      <div class="legend">
+        <span class="dot" style="background:var(--p1);"></span>Player 1 (Host): <span id="pos1Text">1</span>
+        &nbsp;&nbsp;|&nbsp;&nbsp;
+        <span class="dot" style="background:var(--p2);"></span>Player 2 (Guest): <span id="pos2Text">1</span>
+      </div>
+      <div id="log">Ready!</div>
+    </div>
+
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+      <svg class="overlay" id="svgOverlay" viewBox="0 0 100 100"></svg>
+      <div class="token" id="tokenP1"></div>
+      <div class="token" id="tokenP2"></div>
+    </div>
+
+    <div class="controls">
+      <div class="dice-box" id="dice">🎲</div>
+      <button id="rollBtn" style="font-size:1.05rem; padding: 12px 24px;" disabled>Roll Dice</button>
+      <button id="resetBtn" style="background:#059669;">New Board</button>
+    </div>
+  </div>
+
+<script>
+  let LADDERS = {};
+  let SNAKES  = {};
+
+  let peer, conn;
+  let myPlayer = null; // 1 = Host, 2 = Guest
+  let currentTurn = 1;
+  let positions = { 1: 1, 2: 1 };
+  let gameOver = false;
+
+  const boardEl = document.getElementById('board');
+  const svgEl = document.getElementById('svgOverlay');
+  const diceEl = document.getElementById('dice');
+  const rollBtn = document.getElementById('rollBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const logEl = document.getElementById('log');
+
+  // Generate Random Snakes & Ladders without overlapping
+  function generateRandomBoard(ladderCount = 8, snakeCount = 8) {
+    const newLadders = {};
+    const newSnakes = {};
+    const used = new Set([1, 100]);
+
+    const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+    // Ladders
+    let attempts = 0;
+    while (Object.keys(newLadders).length < ladderCount && attempts < 300) {
+      attempts++;
+      const start = randInt(2, 85);
+      const end = randInt(start + 10, Math.min(start + 38, 99));
+      if (!used.has(start) && !used.has(end)) {
+        newLadders[start] = end;
+        used.add(start);
+        used.add(end);
+      }
+    }
+
+    // Snakes
+    attempts = 0;
+    while (Object.keys(newSnakes).length < snakeCount && attempts < 300) {
+      attempts++;
+      const start = randInt(15, 99);
+      const end = randInt(Math.max(2, start - 42), start - 10);
+      if (!used.has(start) && !used.has(end)) {
+        newSnakes[start] = end;
+        used.add(start);
+        used.add(end);
+      }
+    }
+
+    return { ladders: newLadders, snakes: newSnakes };
+  }
+
+  function buildBoard() {
+    boardEl.innerHTML = '';
+    for (let row = 9; row >= 0; row--) {
+      for (let col = 0; col < 10; col++) {
+        const num = (row % 2 === 0) ? (row * 10 + col + 1) : (row * 10 + (10 - col));
+        const cell = document.createElement('div');
+        cell.className = 'cell ' + ((row + col) % 2 === 0 ? 'even' : 'odd');
+        cell.dataset.num = num;
+        cell.innerText = num;
+
+        if (SNAKES[num]) {
+          cell.classList.add('snake-head');
+          cell.innerHTML += `<span class="marker snake">↓${SNAKES[num]}</span>`;
+        }
+        if (LADDERS[num]) {
+          cell.classList.add('ladder-base');
+          cell.innerHTML += `<span class="marker ladder">↑${LADDERS[num]}</span>`;
+        }
+        boardEl.appendChild(cell);
+      }
+    }
+    drawLines();
+    updateTokens();
+  }
+
+  function getCellCenter(num) {
+    const zero = num - 1;
+    const rowFromBottom = Math.floor(zero / 10);
+    const colInRow = zero % 10;
+    const col = (rowFromBottom % 2 === 0) ? colInRow : (9 - colInRow);
+    const rowFromTop = 9 - rowFromBottom;
+    return { x: col * 10 + 5, y: rowFromTop * 10 + 5 };
+  }
+
+  function drawLines() {
+    let html = '';
+    for (const [s, e] of Object.entries(LADDERS)) {
+      const p1 = getCellCenter(Number(s));
+      const p2 = getCellCenter(Number(e));
+      html += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="#10b981" stroke-width="1.4" stroke-dasharray="2,1.5" opacity="0.75" />`;
+    }
+    for (const [s, e] of Object.entries(SNAKES)) {
+      const p1 = getCellCenter(Number(s));
+      const p2 = getCellCenter(Number(e));
+      const cx = (p1.x + p2.x) / 2 + 5;
+      const cy = (p1.y + p2.y) / 2 - 4;
+      html += `<path d="M ${p1.x} ${p1.y} Q ${cx} ${cy} ${p2.x} ${p2.y}" fill="none" stroke="#ef4444" stroke-width="1.5" opacity="0.8" />`;
+    }
+    svgEl.innerHTML = html;
+  }
+
+  function updateTokens() {
+    const c1 = getCellCenter(positions[1]);
+    const c2 = getCellCenter(positions[2]);
+    const offset = (positions[1] === positions[2]) ? 1.8 : 0;
+    const t1 = document.getElementById('tokenP1');
+    const t2 = document.getElementById('tokenP2');
+    t1.style.left = (c1.x - offset) + '%';
+    t1.style.top = (c1.y - offset) + '%';
+    t2.style.left = (c2.x + offset) + '%';
+    t2.style.top = (c2.y + offset) + '%';
+    document.getElementById('pos1Text').innerText = positions[1];
+    document.getElementById('pos2Text').innerText = positions[2];
+  }
+
+  function updateUI() {
+    if (gameOver) {
+      rollBtn.disabled = true;
+      return;
+    }
+    const isMyTurn = (currentTurn === myPlayer);
+    rollBtn.disabled = !isMyTurn;
+    document.getElementById('turnText').innerText = isMyTurn
+      ? `ඔයාගේ වාරය! (Player ${myPlayer})`
+      : `යාලුවාගේ වාරය... (Player ${currentTurn})`;
+  }
+
+  function applyMove(player, roll) {
+    diceEl.classList.add('rolling');
+    rollBtn.disabled = true;
+    setTimeout(() => {
+      diceEl.classList.remove('rolling');
+      diceEl.innerText = roll;
+
+      let nextPos = positions[player] + roll;
+      let msg = `Player ${player} rolled ${roll}. `;
+
+      if (nextPos > 100) {
+        msg += `100 පනින නිසා ඉන්න තැනමයි!`;
+        nextPos = positions[player];
+      } else {
+        positions[player] = nextPos;
+        updateTokens();
+        if (LADDERS[nextPos]) {
+          msg += `🪜 ඉණිමගක්! ${nextPos} → ${LADDERS[nextPos]}`;
+          positions[player] = LADDERS[nextPos];
+        } else if (SNAKES[nextPos]) {
+          msg += `🐍 සර්පයෙක්! ${nextPos} → ${SNAKES[nextPos]}`;
+          positions[player] = SNAKES[nextPos];
+        }
+      }
+
+      setTimeout(() => {
+        updateTokens();
+        logEl.innerText = msg;
+        if (positions[player] === 100) {
+          gameOver = true;
+          document.getElementById('turnText').innerText = `🎉 Player ${player} දින්නා!`;
+          updateUI();
+        } else {
+          currentTurn = (player === 1) ? 2 : 1;
+          updateUI();
+        }
+      }, 300);
+    }, 400);
+  }
+
+  function startNewBoard(boardData) {
+    LADDERS = boardData.ladders;
+    SNAKES = boardData.snakes;
+    positions = { 1: 1, 2: 1 };
+    currentTurn = 1;
+    gameOver = false;
+    diceEl.innerText = '🎲';
+    logEl.innerText = '🔄 අලුත් Random Board එකක් හැදුණා!';
+    buildBoard();
+    updateUI();
+  }
+
+  // PeerJS Setup
+  const shortId = 'SL-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+  peer = new Peer(shortId);
+
+  peer.on('open', () => {
+    document.getElementById('connStatus').innerText = 'Online Ready ✅';
+    document.getElementById('createBtn').disabled = false;
+    document.getElementById('joinBtn').disabled = false;
+  });
+
+  document.getElementById('createBtn').onclick = () => {
+    myPlayer = 1;
+    document.getElementById('myRoomId').innerText = peer.id;
+    document.getElementById('roomInfo').style.display = 'block';
+    document.getElementById('createBtn').disabled = true;
+    document.getElementById('joinBtn').disabled = true;
+  };
+
+  peer.on('connection', (c) => {
+    conn = c;
+    myPlayer = 1;
+    setupConnection();
+  });
+
+  document.getElementById('joinBtn').onclick = () => {
+    const id = document.getElementById('joinInput').value.trim();
+    if (!id) return;
+    myPlayer = 2;
+    conn = peer.connect(id);
+    setupConnection();
+  };
+
+  function setupConnection() {
+    conn.on('open', () => {
+      document.getElementById('lobby').style.display = 'none';
+      document.getElementById('gameArea').style.display = 'block';
+      if (myPlayer === 1) {
+        const newBoard = generateRandomBoard(8, 8);
+        conn.send({ type: 'newBoard', board: newBoard });
+        startNewBoard(newBoard);
+      }
+    });
+
+    conn.on('data', (data) => {
+      if (data.type === 'roll') {
+        applyMove(data.player, data.value);
+      } else if (data.type === 'newBoard') {
+        startNewBoard(data.board);
+      }
+    });
+  }
+
+  rollBtn.onclick = () => {
+    if (gameOver || currentTurn !== myPlayer) return;
+    const roll = Math.floor(Math.random() * 6) + 1;
+    conn.send({ type: 'roll', player: myPlayer, value: roll });
+    applyMove(myPlayer, roll);
+  };
+
+  resetBtn.onclick = () => {
+    const newBoard = generateRandomBoard(8, 8);
+    conn.send({ type: 'newBoard', board: newBoard });
+    startNewBoard(newBoard);
+  };
+</script>
+</body>
+</html>
