@@ -402,14 +402,35 @@
     updateUI();
   }
 
-  // PeerJS Setup
+  // PeerJS Setup with STUN/TURN servers for reliable Mobile Data & cross-network play
   const shortId = 'SL-' + Math.random().toString(36).substring(2, 7).toUpperCase();
-  peer = new Peer(shortId);
+  peer = new Peer(shortId, {
+    config: {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        {
+          urls: 'turn:openrelay.metered.ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        }
+      ]
+    }
+  });
 
   peer.on('open', () => {
     document.getElementById('connStatus').innerText = 'Online Ready ✅';
     document.getElementById('createBtn').disabled = false;
     document.getElementById('joinBtn').disabled = false;
+  });
+
+  peer.on('error', (err) => {
+    document.getElementById('connStatus').innerText = 'Error: ' + err.type;
   });
 
   document.getElementById('createBtn').onclick = () => {
@@ -427,9 +448,14 @@
   });
 
   document.getElementById('joinBtn').onclick = () => {
-    const id = document.getElementById('joinInput').value.trim();
+    const id = document.getElementById('joinInput').value.trim().toUpperCase();
     if (!id) return;
+    if (id === peer.id) {
+      document.getElementById('connStatus').innerText = 'තමන්ගේම Room ID එකට join වෙන්න බෑ!';
+      return;
+    }
     myPlayer = 2;
+    document.getElementById('connStatus').innerText = 'Connecting to ' + id + '...';
     conn = peer.connect(id);
     setupConnection();
   };
